@@ -3,7 +3,6 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Habit, COLORS, STARTER_HABITS } from "@/lib/types";
-import PWAInstallPrompt from "@/components/PWAInstallPrompt";
 
 export default function AddHabitPage() {
   const [habits, setHabits] = useState<Habit[]>([]);
@@ -181,7 +180,6 @@ export default function AddHabitPage() {
           )}
         </div>
       </div>
-      <PWAInstallPrompt />
     </div>
   );
 }

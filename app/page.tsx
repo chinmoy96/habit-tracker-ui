@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Habit, Completion, XP_FOR_LEVEL, STARTER_HABITS, COLORS } from "@/lib/types";
-import PWAInstallPrompt from "@/components/PWAInstallPrompt";
 
 export default function Home() {
   const [habits, setHabits] = useState<Habit[]>([]);
@@ -222,7 +223,6 @@ export default function Home() {
           </div>
         )}
       </div>
-      <PWAInstallPrompt />
     </div>
   );
 }

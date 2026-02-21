@@ -3,7 +3,6 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Habit, Completion, XP_FOR_LEVEL } from "@/lib/types";
-import PWAInstallPrompt from "@/components/PWAInstallPrompt";
 
 export default function TrackPage() {
   const [habits, setHabits] = useState<Habit[]>([]);
@@ -248,7 +247,6 @@ export default function TrackPage() {
           </div>
         </div>
       </div>
-      <PWAInstallPrompt />
     </div>
   );
 }
