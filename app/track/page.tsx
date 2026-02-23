@@ -2,49 +2,29 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { Habit, Completion, XP_FOR_LEVEL } from "@/lib/types";
+import { useUser, Habit, Completion } from "@/context/UserContext";
+import { XP_FOR_LEVEL } from "@/lib/types";
 
 export default function TrackPage() {
-  const [habits, setHabits] = useState<Habit[]>([]);
-  const [completions, setCompletions] = useState<Completion[]>([]);
-  const [totalXP, setTotalXP] = useState(0);
+  const { user, habits, completions, completeHabit, removeCompletionByHabitAndDate, loading, gethabitsByDate } = useUser();
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split("T")[0]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState("");
 
-  // Load data from localStorage
-  useEffect(() => {
-    const savedHabits = localStorage.getItem("habits");
-    const savedCompletions = localStorage.getItem("completions");
-    const savedXP = localStorage.getItem("totalXP");
-
-    if (savedHabits) setHabits(JSON.parse(savedHabits));
-    if (savedCompletions) setCompletions(JSON.parse(savedCompletions));
-    if (savedXP) setTotalXP(parseInt(savedXP));
-    setIsLoading(false);
-  }, []);
-
-  // Save data to localStorage
-  useEffect(() => {
-    if (!isLoading) {
-      localStorage.setItem("completions", JSON.stringify(completions));
-      localStorage.setItem("totalXP", totalXP.toString());
-    }
-  }, [completions, totalXP, isLoading]);
-
-  const toggleHabitCompletion = (habitId: string) => {
-    const habit = habits.find((h) => h.id === habitId);
-    if (!habit) return;
-
-    const existing = completions.find(
-      (c) => c.habitId === habitId && c.date === selectedDate
-    );
-
-    if (existing) {
-      setCompletions(completions.filter((c) => c !== existing));
-      setTotalXP(Math.max(0, totalXP - habit.xpValue));
-    } else {
-      setCompletions([...completions, { habitId, date: selectedDate }]);
-      setTotalXP(totalXP + habit.xpValue);
+  const toggleHabitCompletion = async (habitId: string) => {
+    try {
+      if (habits.find(h => h.id === habitId)?.isCompleted) {
+        await removeCompletionByHabitAndDate(habitId, selectedDate);
+      } else {
+        await completeHabit(habitId, selectedDate);
+      }
+    } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : "Failed to update completion";
+      setError(errorMsg);
+      console.error("Error updating completion:", err);
+    } finally {
+      gethabitsByDate(selectedDate);
+      setIsSubmitting(false);
     }
   };
 
@@ -61,7 +41,6 @@ export default function TrackPage() {
   };
 
   const selectedDateObj = new Date(selectedDate);
-  const currentMonth = new Date();
   const daysInMonth = getDaysInMonth(selectedDateObj);
   const firstDay = getFirstDayOfMonth(selectedDateObj);
 
@@ -75,10 +54,10 @@ export default function TrackPage() {
   }
 
   const completedCountForDate = (dateStr: string) => {
-    return completions.filter((c) => c.date === dateStr).length;
+    return completions.filter((c) => c.date === dateStr).length || 0;
   };
 
-  if (isLoading) {
+  if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-900 to-slate-800">
         <div className="text-white text-xl">Loading...</div>
@@ -132,7 +111,11 @@ export default function TrackPage() {
                   return (
                     <button
                       key={dateStr}
-                      onClick={() => !isFuture && setSelectedDate(dateStr)}
+                      onClick={() => {
+                        if (!isFuture) setSelectedDate(dateStr);
+                        console.log("Selected date:", dateStr);
+                        gethabitsByDate(dateStr);
+                      }}
                       className={`
                         aspect-square rounded-lg text-xs font-bold transition-all
                         ${isSelected ? "bg-purple-600 ring-2 ring-purple-400" : "bg-slate-600"}
@@ -172,7 +155,13 @@ export default function TrackPage() {
                 </p>
               </div>
 
-              {habits.length === 0 ? (
+              {error && (
+                <div className="mb-4 p-3 bg-red-500 bg-opacity-20 border border-red-500 rounded-lg text-red-200 text-sm">
+                  {error}
+                </div>
+              )}
+
+              {!user || habits.length === 0 ? (
                 <p className="text-slate-400 text-center py-12">
                   No habits yet.{" "}
                   <Link href="/add-habit" className="text-purple-400 hover:text-purple-300">
@@ -180,67 +169,73 @@ export default function TrackPage() {
                   </Link>
                 </p>
               ) : (
-                <div className="space-y-3">
-                  {habits.map((habit) => {
-                    const completed = isHabitCompleted(habit.id);
-                    const completionCount = completions.filter((c) => c.habitId === habit.id).length;
+                <div className="space-y-4">
+                  {habits.map((habit: Habit) => {
+                    const completed = habit.isCompleted;
 
                     return (
                       <button
                         key={habit.id}
                         onClick={() => toggleHabitCompletion(habit.id)}
+                        disabled={isSubmitting}
                         className={`
-                          w-full p-4 rounded-lg transition-all text-left
-                          ${habit.color} bg-opacity-20 border-l-4 ${habit.color}
-                          ${completed ? "ring-2 ring-offset-2 ring-offset-slate-700 ring-green-400" : ""}
-                          hover:bg-opacity-30 active:scale-95
-                        `}
+          group relative w-full rounded-2xl p-5 text-left
+          transition-all duration-300 ease-out
+          backdrop-blur-md
+          bg-slate-800/60
+          border border-slate-600/40
+          hover:border-purple-500/50
+          hover:shadow-xl hover:shadow-purple-500/10
+          active:scale-[0.97]
+          ${completed ? "ring-2 ring-green-400 shadow-lg shadow-green-400/20" : ""}
+        `}
                       >
-                        <div className="flex items-center justify-between">
+                        {/* Glow background */}
+                        <div
+                          className={`
+            absolute inset-0 rounded-2xl opacity-0 transition-opacity duration-300
+            ${completed ? "bg-gradient-to-r from-green-500/10 to-emerald-500/10 opacity-100" : ""}
+          `}
+                        />
+
+                        <div className="relative flex items-center justify-between">
                           <div className="flex-1">
-                            <div className="flex items-center gap-2 mb-1">
-                              <h3 className="text-lg font-semibold">{habit.name}</h3>
-                              <span className="text-xs bg-slate-600 px-2 py-1 rounded">
+                            <div className="flex items-center gap-3 mb-2">
+                              <h3 className="text-lg font-semibold tracking-wide">
+                                {habit.name}
+                              </h3>
+
+                              <span className="text-xs bg-purple-600/20 text-purple-300 px-3 py-1 rounded-full font-medium">
                                 {habit.xpValue} XP
                               </span>
                             </div>
-                            <p className="text-xs text-slate-400">
-                              Total completions: {completionCount} days
-                            </p>
+
+                            <div className="text-xs text-slate-400">
+                              Tap to {completed ? "undo completion" : "complete"}
+                            </div>
                           </div>
-                          <div className="text-4xl ml-4">
-                            {completed ? "✅" : "⭕"}
+
+                          {/* Animated Status Icon */}
+                          <div className="text-3xl ml-4 transition-all duration-300">
+                            {completed ? (
+                              <div className="animate-bounce text-green-400">✓</div>
+                            ) : (
+                              <div className="text-slate-500 group-hover:text-purple-400 transition-colors">
+                                ○
+                              </div>
+                            )}
                           </div>
                         </div>
+
+                        {/* XP Pop Animation */}
+                        {completed && (
+                          <div className="absolute -top-2 right-6 text-yellow-400 text-sm font-bold animate-ping opacity-75">
+                            +{habit.xpValue}
+                          </div>
+                        )}
                       </button>
                     );
                   })}
-                </div>
-              )}
-
-              {/* Stats for Selected Date */}
-              {habits.length > 0 && (
-                <div className="mt-8 pt-6 border-t border-slate-600">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="bg-slate-600 rounded-lg p-4 text-center">
-                      <p className="text-sm text-slate-400 mb-1">Completed Today</p>
-                      <p className="text-3xl font-bold">
-                        {completions.filter((c) => c.date === selectedDate).length} / {habits.length}
-                      </p>
-                    </div>
-                    <div className="bg-slate-600 rounded-lg p-4 text-center">
-                      <p className="text-sm text-slate-400 mb-1">XP for This Date</p>
-                      <p className="text-3xl font-bold text-yellow-400">
-                        +
-                        {completions
-                          .filter((c) => c.date === selectedDate)
-                          .reduce((sum, c) => {
-                            const habit = habits.find((h) => h.id === c.habitId);
-                            return sum + (habit?.xpValue || 0);
-                          }, 0)}
-                      </p>
-                    </div>
-                  </div>
                 </div>
               )}
             </div>

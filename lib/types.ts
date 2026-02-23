@@ -82,14 +82,10 @@ export const STARTER_HABITS: StarterHabit[] = [
 ];
 
 export const COLORS = [
-  "bg-red-500",
-  "bg-blue-500",
-  "bg-green-500",
-  "bg-yellow-500",
-  "bg-purple-500",
-  "bg-pink-500",
-  "bg-indigo-500",
-  "bg-cyan-500",
+  "bg-slate-600",
+  "bg-slate-600",
+  "bg-slate-600",
+  "bg-slate-600",
 ];
 
 export const XP_FOR_LEVEL = 100;
